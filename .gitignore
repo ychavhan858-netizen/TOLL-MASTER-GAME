@@ -1,0 +1,18 @@
+# Compiled objects & native test binaries
+*.o
+*.exe
+*.out
+test_runner*
+
+# Emscripten temporary/cache files
+.emscripten_cache/
+emcache/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# Note: web/game.js and web/game.wasm are tracked so GitHub Pages serves the compiled WebAssembly app directly.
