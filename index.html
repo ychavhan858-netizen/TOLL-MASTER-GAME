@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TOLL MASTER – The Smart Toll Puzzle</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header & Level Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">TM</div>
+        <div>
+          <h1>TOLL MASTER</h1>
+          <p class="subtitle">The Smart Toll Puzzle &bull; Powered by C &amp; WebAssembly</p>
+        </div>
+      </div>
+
+      <div class="level-bar">
+        <label for="levelSelect">Stage:</label>
+        <select id="levelSelect" aria-label="Select Level">
+          <option value="1">Level 1: Morning Commute</option>
+          <option value="2">Level 2: Express Lane</option>
+          <option value="3">Level 3: Rush Hour Convoy</option>
+          <option value="4">Level 4: Double Decker Fleet</option>
+          <option value="5">Level 5: Highway Gridlock</option>
+          <option value="0">Custom Sandbox (CRUD)</option>
+        </select>
+        <button id="btnRules" class="btn btn-ghost" type="button" title="View Rules">Rules</button>
+      </div>
+    </header>
+
+    <!-- HUD Stats -->
+    <section class="hud-grid" aria-label="Game Statistics">
+      <div class="hud-card">
+        <span class="hud-label">Round</span>
+        <span class="hud-value" id="hudRound">0 / 6</span>
+      </div>
+      <div class="hud-card">
+        <span class="hud-label">Greedy Optimal</span>
+        <span class="hud-value accent-cyan" id="hudOptimal">4</span>
+      </div>
+      <div class="hud-card">
+        <span class="hud-label">Score</span>
+        <span class="hud-value accent-gold" id="hudScore">0</span>
+      </div>
+      <div class="hud-card">
+        <span class="hud-label">Queue (FIFO)</span>
+        <span class="hud-value" id="hudQueueCount">0</span>
+      </div>
+      <div class="hud-card">
+        <span class="hud-label">Undo Stack (LIFO)</span>
+        <span class="hud-value accent-purple" id="hudUndoCount">0</span>
+      </div>
+      <div class="hud-card">
+        <span class="hud-label">Cleared</span>
+        <span class="hud-value accent-green" id="hudExitedCount">0</span>
+      </div>
+    </section>
+
+    <!-- Status Banner -->
+    <div id="statusBanner" class="status-banner info" role="status" aria-live="polite">
+      <span class="status-dot"></span>
+      <span id="statusMessage">Loading WebAssembly Toll Engine...</span>
+    </div>
+
+    <!-- 2D Highway Toll Plaza Scene -->
+    <main class="plaza-stage">
+      <div class="plaza-sky">
+        <div class="cloud cloud-1"></div>
+        <div class="cloud cloud-2"></div>
+        <div class="plaza-sign">
+          <span>TOLL PLAZA</span>
+          <small>MAX 2 UNITS / ROUND &bull; STRICT FIFO</small>
+        </div>
+      </div>
+
+      <div class="highway-grid">
+        <!-- Waiting Queue Zone -->
+        <section class="zone zone-queue" aria-label="Waiting Queue">
+          <div class="zone-header">
+            <h2>Waiting Queue <span class="tag">FIFO</span></h2>
+            <span class="zone-hint">Click front vehicle(s) to load gate</span>
+          </div>
+          <div class="road-surface queue-road">
+            <div class="lane-markers"></div>
+            <div id="queueContainer" class="vehicle-track"></div>
+            <div id="queueEmptyHint" class="empty-hint hidden">Queue Empty</div>
+          </div>
+          <div class="fifo-arrow">
+            <span>REAR (Enqueue)</span>
+            <span>&larr; FIFO Flow &larr;</span>
+            <span>FRONT #1 (Dequeue)</span>
+          </div>
+        </section>
+
+        <!-- Toll Gate Booth Zone -->
+        <section class="zone zone-gate" aria-label="Toll Gate">
+          <div class="zone-header">
+            <h2>Toll Gate <span class="tag tag-amber">2u Cap</span></h2>
+            <span id="selectedLoadBadge" class="load-badge">0 / 2 Units</span>
+          </div>
+
+          <div class="toll-booth-scene" id="tollBoothScene">
+            <div class="booth-canopy">
+              <div class="traffic-light" id="trafficLight">
+                <span class="light red"></span>
+                <span class="light green on"></span>
+              </div>
+              <span class="canopy-text">SMART TOLL</span>
+            </div>
+
+            <div class="gate-road-slot">
+              <div class="gate-sensor"></div>
+              <div id="gateActiveVehicles" class="gate-active-vehicles">
+                <span class="gate-placeholder">Ready</span>
+              </div>
+              <div class="barrier-post">
+                <div class="barrier-arm" id="barrierArm"></div>
+              </div>
+            </div>
+
+            <div id="busLoopBadge" class="bus-loop-badge hidden">
+              &#x21BA; Pass 1/2 Done &rarr; Returning to Queue Rear
+            </div>
+          </div>
+        </section>
+
+        <!-- Exit Area Zone -->
+        <section class="zone zone-exit" aria-label="Exit Area">
+          <div class="zone-header">
+            <h2>Exit Lane <span class="tag tag-green">Cleared</span></h2>
+            <span class="zone-hint">Completed all passes</span>
+          </div>
+          <div class="road-surface exit-road">
+            <div class="lane-markers"></div>
+            <div id="exitContainer" class="exit-track"></div>
+            <div id="exitEmptyHint" class="empty-hint">No vehicles exited yet</div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Primary Action Controls -->
+    <section class="controls-panel">
+      <div class="control-group dispatch-controls">
+        <div class="batch-presets">
+          <button id="btnSelect1" class="btn btn-chip" type="button">Select Front 1</button>
+          <button id="btnSelect2" class="btn btn-chip" type="button">Select Front 2</button>
+          <button id="btnGreedyHint" class="btn btn-chip btn-cyan" type="button">Greedy Hint</button>
+        </div>
+
+        <div class="main-actions">
+          <button id="btnGo" class="btn btn-go" type="button">GO! Dispatch</button>
+          <button id="btnUndo" class="btn btn-undo" type="button" disabled>UNDO (0)</button>
+          <button id="btnRestart" class="btn btn-restart" type="button">Restart</button>
+        </div>
+      </div>
+
+      <!-- CRUD Vehicle Manager -->
+      <div class="control-group crud-controls">
+        <h3>Queue Vehicle Manager (C CRUD)</h3>
+        <form id="addVehicleForm" class="crud-form">
+          <select id="newVehicleType" aria-label="Vehicle Type">
+            <option value="1">Small Car (1 unit, 1 pass)</option>
+            <option value="2">Long Bus (2 units, 2 passes)</option>
+          </select>
+          <input
+            id="newVehicleLabel"
+            type="text"
+            maxlength="16"
+            placeholder="Label (optional, e.g. TAXI)"
+            aria-label="Vehicle Label"
+          />
+          <button id="btnAddVehicle" class="btn btn-add" type="submit">+ Add Vehicle</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Live DSA Telemetry Strip -->
+    <section class="dsa-panel">
+      <div class="dsa-box">
+        <strong>Array FIFO Queue:</strong>
+        <span id="dsaQueueSummary">[]</span>
+      </div>
+      <div class="dsa-box">
+        <strong>Greedy Algorithm:</strong>
+        <span id="dsaGreedySummary">Remaining optimal rounds: 0</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- Edit Vehicle Modal (CRUD Update) -->
+  <div id="editModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+    <div class="modal-card">
+      <h2 id="editModalTitle">Edit Queued Vehicle</h2>
+      <p class="modal-sub">Updates the vehicle in-place inside the C FIFO Queue (Undoable).</p>
+      <form id="editVehicleForm" class="modal-form">
+        <input type="hidden" id="editVehicleId" />
+        <label>
+          Vehicle Type
+          <select id="editVehicleType">
+            <option value="1">Small Car (1 unit, 1 pass)</option>
+            <option value="2">Long Bus (2 units, 2 passes)</option>
+          </select>
+        </label>
+        <label>
+          Vehicle Label
+          <input id="editVehicleLabel" type="text" maxlength="16" required />
+        </label>
+        <div class="modal-actions">
+          <button type="button" id="btnCancelEdit" class="btn btn-ghost">Cancel</button>
+          <button type="submit" class="btn btn-add">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Victory / Game Over Modal -->
+  <div id="endModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="endModalTitle">
+    <div class="modal-card end-card">
+      <div id="endStars" class="end-stars">&#9733;&#9733;&#9733;</div>
+      <h2 id="endModalTitle">Level Complete!</h2>
+      <p id="endModalSubtitle" class="modal-sub"></p>
+      <div class="end-stats">
+        <div><span>Rounds Used</span><strong id="endRounds">0</strong></div>
+        <div><span>Greedy Optimal</span><strong id="endOptimal">0</strong></div>
+        <div><span>Final Score</span><strong id="endScore">0</strong></div>
+      </div>
+      <div class="modal-actions center">
+        <button type="button" id="btnEndUndo" class="btn btn-undo">Undo Last Move</button>
+        <button type="button" id="btnEndRestart" class="btn btn-restart">Replay</button>
+        <button type="button" id="btnEndNext" class="btn btn-go">Next Level</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rules Modal -->
+  <div id="rulesModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="rulesModalTitle">
+    <div class="modal-card">
+      <h2 id="rulesModalTitle">How to Play TOLL MASTER</h2>
+      <ul class="rules-list">
+        <li><strong>Toll Gate Capacity:</strong> Max <strong>2 units</strong> per round.</li>
+        <li><strong>Small Car:</strong> Uses <strong>1 unit</strong> and clears in <strong>1 pass</strong>. Two front cars can pass together!</li>
+        <li><strong>Long Bus:</strong> Uses <strong>2 units</strong> per pass and requires <strong>2 separate passes</strong>. After Pass 1, it returns to the <strong>rear of the queue</strong>.</li>
+        <li><strong>Strict FIFO Order:</strong> You must dispatch from the front (#1, or #1 + #2). Skipping vehicles or exceeding 2 units is rejected.</li>
+        <li><strong>Greedy Optimal:</strong> Pair consecutive cars whenever possible to finish in minimum rounds!</li>
+        <li><strong>Undo &amp; CRUD:</strong> Use <em>UNDO</em> (LIFO Stack) to revert any move, and Add/Edit/Delete vehicles anytime.</li>
+      </ul>
+      <div class="modal-actions">
+        <button type="button" id="btnCloseRules" class="btn btn-go">Got It!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Emscripten WebAssembly Loader + UI Controller -->
+  <script src="game.js"></script>
+  <script src="ui.js"></script>
+</body>
+</html>
